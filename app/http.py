@@ -2,6 +2,7 @@
 import ssl
 import threading
 import time
+from pathlib import Path
 from urllib import robotparser
 from urllib.parse import urlparse
 
@@ -18,11 +19,26 @@ _robots: dict[str, tuple[float, robotparser.RobotFileParser | None]] = {}
 ROBOTS_UA = "RadarInteligenteNoticias"
 
 
+_CERTS_DIR = Path(__file__).parent / "certs"
+
+
+def _load_extra_intermediates(ctx) -> None:
+    """Carrega intermediários de app/certs (sites que mandam a cadeia incompleta).
+
+    São certificados assinados por raízes que o sistema já confia, então não ampliam a confiança.
+    """
+    for pem in sorted(_CERTS_DIR.glob("*.pem")):
+        try:
+            ctx.load_verify_locations(cafile=str(pem))
+        except Exception:
+            pass
+
+
 def ssl_context() -> ssl.SSLContext:
     """Usa os certificados do sistema operacional (Windows inclui os da rede/antivírus corporativo)."""
     try:
         import truststore  # opcional: mesma cadeia de confiança do navegador
-        return truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        ctx = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     except Exception:
         ctx = ssl.create_default_context()
         try:
@@ -30,7 +46,8 @@ def ssl_context() -> ssl.SSLContext:
             ctx.load_verify_locations(certifi.where())
         except Exception:
             pass
-        return ctx
+    _load_extra_intermediates(ctx)
+    return ctx
 
 
 def client() -> httpx.Client:
