@@ -149,6 +149,14 @@ class TestOrigemBrasil(unittest.TestCase):
         self.assertFalse(origin.is_brazilian(None, "?", None))
 
 
+def src_image(_):
+    import json
+    from pathlib import Path
+    src = next(s for s in json.loads(Path("config/sources.json").read_text(encoding="utf-8"))
+               if s["id"] == "portal-nfe-notas-tecnicas")
+    return src["options"]["image"]
+
+
 class TestNotasTecnicasPortalNFe(unittest.TestCase):
     """Lista de Notas Técnicas do Portal da NF-e: título, ementa, data e notas distintas sem virar duplicata."""
     HTML = """<html><body><div id="topo" style="background: url('imagens/topo_nfe.jpg') no-repeat"></div>
@@ -187,9 +195,9 @@ class TestNotasTecnicasPortalNFe(unittest.TestCase):
         self.assertNotIn("Publicada", b.title)
         self.assertIn("split payment", c.excerpt)
         self.assertTrue(erp.analyze(a.title, a.excerpt)["erp_impact"])
-        # sem imagem própria (o link é um PDF): usa o cabeçalho do portal como logotipo
-        self.assertEqual(a.image_url, "https://www.nfe.fazenda.gov.br/portal/imagens/topo_nfe.jpg")
-        self.assertEqual(a.image_origin, "logo")
+        # sem imagem própria (o link é um PDF): a imagem padrão vem da opção "image" da fonte
+        self.assertIsNone(a.image_url)
+        self.assertTrue(src_image(self).endswith("cabecalho_NFe.png"))
 
     def test_notas_diferentes_nao_sao_duplicatas(self):
         recent = [{"id": 1, "title_norm": norm_title("Nota Técnica 2026.006 v1.02"), "group_id": 1}]
@@ -213,3 +221,12 @@ class TestPeriodoComDataSemHora(unittest.TestCase):
         self.assertEqual(dia, (agora - timedelta(hours=24)).astimezone(db.LOCAL_TZ).date().isoformat())
         self.assertFalse(db._from_day((agora - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ"))[1])
         self.assertEqual(db._from_day("2026-12-01"), ("2026-12-01", True))
+
+
+class TestLogoFonteHTML(unittest.TestCase):
+    def test_logo_no_estilo(self):
+        from bs4 import BeautifulSoup
+        from app.collectors import html
+        soup = BeautifulSoup("<div style=\"background:url('imagens/topo_nfe.jpg')\"></div>", "html.parser")
+        self.assertEqual(html.find_logo(soup, "https://x.gov.br/portal/a.aspx", r"topo"),
+                         "https://x.gov.br/portal/imagens/topo_nfe.jpg")
