@@ -7,6 +7,8 @@ Configuração por fonte (campo "options" em sources.json):
   min_title     tamanho mínimo do título (padrão 12)
   exclude_pattern  links que atendem a esta expressão são ignorados
   list_dates    false = não usar datas impressas na listagem (a data vem da página da publicação)
+  title_strip   expressão regular removida do título (ex.: " - Publicada em 07/12/2026")
+  description   true = o texto logo após o link (a ementa) vira resumo e complemento do título
 A URL pode conter {year}, substituído pelo ano corrente.
 """
 import re
@@ -70,6 +72,31 @@ def _date_near(a, rx, base):
     return None, None
 
 
+def _short(text: str, size: int = 160) -> str:
+    return text if len(text) <= size else text[:size].rsplit(" ", 1)[0].rstrip(" ,;.-") + "…"
+
+
+def _description_after(a, rx, base) -> str:
+    """Texto que vem logo depois do link, até o próximo link da lista (ex.: a ementa de cada Nota Técnica)."""
+    parts: list[str] = []
+    node = a
+    for _ in range(2):  # irmãos do próprio link; se não houver, irmãos do elemento que o envolve
+        for sib in node.next_siblings:
+            if getattr(sib, "find_all", None):
+                links = ([sib] if sib.name == "a" and sib.get("href") else []) + sib.find_all("a", href=True)
+                if any(rx.search(absolute(base, x["href"]) or "") for x in links):
+                    return clean_text(" ".join(parts))[:400]
+                parts.append(sib.get_text(" "))
+            else:
+                parts.append(str(sib))
+        if clean_text(" ".join(parts)):
+            break
+        node = node.parent
+        if node is None:
+            break
+    return clean_text(" ".join(parts))[:400]
+
+
 def fetch(source: dict) -> FetchResult:
     opts = source.get("options") or {}
     url = (source.get("url") or "").replace("{year}", str(datetime.now().year))
@@ -90,6 +117,8 @@ def fetch(source: dict) -> FetchResult:
     exclude = re.compile(opts["exclude_pattern"], re.I) if opts.get("exclude_pattern") else None
     use_list_dates = opts.get("list_dates", True)
     min_title = int(opts.get("min_title", 12))
+    strip_rx = re.compile(opts["title_strip"], re.I) if opts.get("title_strip") else None
+    with_desc = bool(opts.get("description"))
     found: dict[str, RawItem] = {}
     order: list[str] = []
     for a in soup.find_all("a", href=True):
@@ -97,6 +126,10 @@ def fetch(source: dict) -> FetchResult:
         if not link or not rx.search(link) or (exclude and exclude.search(link)):
             continue
         title, from_heading = _title_of(a)
+        if with_desc:
+            title = clean_text(a.get_text(" "))  # o link inteiro (as partes podem vir em <span> separados)
+        if strip_rx and title:
+            title = clean_text(strip_rx.sub("", title))
         if SKIP_TEXT.match(title) or re.fullmatch(r"[\d/\.\s]+", title or ""):
             title = ""
         dt, prec = _date_near(a, rx, str(r.url)) if use_list_dates else (None, None)
@@ -104,6 +137,11 @@ def fetch(source: dict) -> FetchResult:
             found[link] = RawItem(title=title, url=link, outlet=source["name"], published=dt,
                                   date_precision=prec)
             found[link].tags = ["h"] if from_heading and title else []
+            if with_desc:
+                desc = _description_after(a, rx, str(r.url))
+                if desc and title:
+                    found[link].excerpt = desc
+                    found[link].title = f"{title} – {_short(desc)}"
             order.append(link)
         else:
             it = found[link]
