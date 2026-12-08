@@ -194,3 +194,18 @@ class TestNotasTecnicasPortalNFe(unittest.TestCase):
         recent = [{"id": 1, "title_norm": norm_title("Nota Técnica 2025.002 v1.50 – Leiautes da RTC"), "group_id": 1}]
         d = dedup.decide(norm_title("Nota Técnica 2025.002 v1.60 – Leiautes da RTC"), recent)
         self.assertTrue(d["is_update"])
+
+
+class TestPeriodoComDataSemHora(unittest.TestCase):
+    """Itens só com o dia ("2026-12-07") precisam entrar em "24 horas" e "Hoje"."""
+
+    def test_dia_local_do_inicio(self):
+        from datetime import timedelta
+        from app import db
+        agora = db.now_utc()
+        inicio = (agora - timedelta(hours=24)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        dia, inteiros = db._from_day(inicio)
+        self.assertTrue(inteiros)
+        self.assertEqual(dia, (agora - timedelta(hours=24)).astimezone(db.LOCAL_TZ).date().isoformat())
+        self.assertFalse(db._from_day((agora - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ"))[1])
+        self.assertEqual(db._from_day("2026-12-01"), ("2026-12-01", True))

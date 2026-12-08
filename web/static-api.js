@@ -110,6 +110,12 @@
   }
 
   // ------------------------------------------------------------ consultas
+  // dia local (horário de Brasília no navegador) de uma data ISO; "2026-12-07" fica como está
+  const dayOf = (iso) => {
+    if (iso.length === 10) return iso;
+    const d = new Date(iso);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
   const pubDesc = (a, b) => (!a.published_at) - (!b.published_at) || (b.published_at || "").localeCompare(a.published_at || "") || b.id - a.id;
   const clean = (a) => { const { _t, _s, ...rest } = a; return rest; };
 
@@ -120,7 +126,14 @@
     if (cat && cat !== "todas") pool = pool.filter((a) => a.categories.includes(cat));
     if (p.cats) pool = pool.filter((a) => a.categories.some((c) => p.cats.includes(c)));
     if (p.source) { const s = p.source.toLowerCase(); pool = pool.filter((a) => a.source_id === p.source || (a.outlet || "").toLowerCase().includes(s)); }
-    if (p.from) pool = pool.filter((a) => a.published_at && a.published_at >= p.from);
+    if (p.from) {
+      // publicações só com o dia (sem hora, comuns em fontes oficiais) entram se o dia cair no período;
+      // comparar "2026-12-07" com "2026-12-07T12:00:00Z" deixava de fora tudo o que tem só a data
+      const fromDay = dayOf(p.from);
+      const wholeDays = p.from.length === 10 || Date.now() - Date.parse(p.from) >= 20 * 3600e3;
+      pool = pool.filter((a) => a.published_at && (a.published_at.length === 10
+        ? wholeDays && a.published_at >= fromDay : a.published_at >= p.from));
+    }
     if (p.to) { const to = p.to.length === 10 ? p.to + "T23:59:59Z" : p.to; pool = pool.filter((a) => a.published_at && a.published_at <= to); }
     if (p.min_relevance != null && p.min_relevance !== "") pool = pool.filter((a) => a.relevance >= Number(p.min_relevance));
     if (p.official != null && p.official !== "") { const o = p.official === true || p.official === "true" ? 1 : 0; pool = pool.filter((a) => Number(a.official) === o); }
