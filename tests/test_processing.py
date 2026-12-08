@@ -197,7 +197,10 @@ class TestNotasTecnicasPortalNFe(unittest.TestCase):
         self.assertTrue(erp.analyze(a.title, a.excerpt)["erp_impact"])
         # sem imagem própria (o link é um PDF): a imagem padrão vem da opção "image" da fonte
         self.assertIsNone(a.image_url)
-        self.assertTrue(src_image(self).endswith("cabecalho_NFe.png"))
+        img = src_image(self)
+        self.assertEqual(img, "static/logos/nfe.png")
+        from pathlib import Path
+        self.assertTrue((Path("web") / img.removeprefix("static/")).is_file())
 
     def test_notas_diferentes_nao_sao_duplicatas(self):
         recent = [{"id": 1, "title_norm": norm_title("Nota Técnica 2026.006 v1.02"), "group_id": 1}]
