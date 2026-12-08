@@ -147,3 +147,50 @@ class TestOrigemBrasil(unittest.TestCase):
         self.assertFalse(origin.is_brazilian("publico.pt", "pt", "busca-ia-bing"))   # Portugal
         self.assertFalse(origin.is_brazilian("theverge.com", "en", "busca-ia-modelos"))
         self.assertFalse(origin.is_brazilian(None, "?", None))
+
+
+class TestNotasTecnicasPortalNFe(unittest.TestCase):
+    """Lista de Notas Técnicas do Portal da NF-e: título, ementa, data e notas distintas sem virar duplicata."""
+    HTML = """<html><body><div id="conteudo"><h2>Documentos vigentes</h2>
+    <p><a href="exibirArquivo.aspx?conteudo=AAA1=">Nota Técnica 2026.010 v.1.10 - Publicada em 07/12/2026</a><br/>
+    Divulga modelo do Danfe(modelo 55) pra RTC</p>
+    <p><a href="exibirArquivo.aspx?conteudo=AAA2="><span>Nota Técnica 2026.008 v1.02</span> - Publicada em 02/12/2026</a>
+    <br/>Divulga a criação de campos para o valor líquido do produto</p>
+    <div><a href="exibirArquivo.aspx?conteudo=AAA3=">Nota Técnica 2026.006 v1.02 - Publicada em 02/12/2026</a></div>
+    <div>Divulga especificação técnica para vinculação entre NF-e e transação financeira sujeita ao split payment</div>
+    <p><a href="informe.aspx?x=1">Outro link</a></p>
+    </div></body></html>"""
+
+    def _fetch(self):
+        import json
+        from pathlib import Path
+        from unittest import mock
+        from app import http
+        from app.collectors import html
+        src = next(s for s in json.loads(Path("config/sources.json").read_text(encoding="utf-8"))
+                   if s["id"] == "portal-nfe-notas-tecnicas")
+        resp = mock.Mock(status_code=200, text=self.HTML, url=src["url"])
+        with mock.patch.object(http, "get", return_value=resp), \
+                mock.patch.object(http, "allowed_by_robots", return_value=True):
+            return html.fetch(src)
+
+    def test_lista(self):
+        res = self._fetch()
+        self.assertEqual(res.status, "ok")
+        self.assertEqual(len(res.items), 3)
+        a, b, c = res.items
+        self.assertEqual(a.title, "Nota Técnica 2026.010 v.1.10 – Divulga modelo do Danfe(modelo 55) pra RTC")
+        self.assertEqual((a.published.day, a.published.month, a.published.year), (7, 12, 2026))
+        self.assertTrue(a.url.endswith("exibirArquivo.aspx?conteudo=AAA1="))
+        self.assertIn("valor líquido", b.title)
+        self.assertNotIn("Publicada", b.title)
+        self.assertIn("split payment", c.excerpt)
+        self.assertTrue(erp.analyze(a.title, a.excerpt)["erp_impact"])
+
+    def test_notas_diferentes_nao_sao_duplicatas(self):
+        recent = [{"id": 1, "title_norm": norm_title("Nota Técnica 2026.006 v1.02"), "group_id": 1}]
+        d = dedup.decide(norm_title("Nota Técnica 2026.008 v1.02"), recent)
+        self.assertIsNone(d["match"])
+        recent = [{"id": 1, "title_norm": norm_title("Nota Técnica 2025.002 v1.50 – Leiautes da RTC"), "group_id": 1}]
+        d = dedup.decide(norm_title("Nota Técnica 2025.002 v1.60 – Leiautes da RTC"), recent)
+        self.assertTrue(d["is_update"])
