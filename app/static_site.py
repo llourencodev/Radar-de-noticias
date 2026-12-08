@@ -3,6 +3,7 @@
 A busca, os filtros e o painel passam a ser calculados no navegador (web/static-api.js),
 com o mesmo comportamento da API do servidor local.
 """
+import hashlib
 import json
 import os
 import re
@@ -84,11 +85,16 @@ def export(out_dir: Path) -> dict:
     (out_dir / "data").mkdir(parents=True)
 
     # interface: os mesmos arquivos do servidor local, com caminhos relativos e a API estática
+    ver = {}
     for f in ("app.js", "styles.css", "static-api.js"):
         shutil.copy2(config.WEB_DIR / f, out_dir / f)
+        # ?v=<hash do conteúdo>: quando o arquivo muda, o navegador e a Cloudflare buscam a versão nova
+        # na hora, em vez de seguir com a cópia guardada em cache
+        ver[f] = hashlib.sha256((config.WEB_DIR / f).read_bytes()).hexdigest()[:10]
     html = (config.WEB_DIR / "index.html").read_text(encoding="utf-8")
-    html = html.replace('href="/static/styles.css"', 'href="styles.css"')
-    scripts = '<script src="static-api.js"></script>\n<script src="app.js"></script>'
+    html = html.replace('href="/static/styles.css"', f'href="styles.css?v={ver["styles.css"]}"')
+    scripts = (f'<script src="static-api.js?v={ver["static-api.js"]}"></script>\n'
+               f'<script src="app.js?v={ver["app.js"]}"></script>')
     csp = CSP
     own = _contador_url()
     if own:
