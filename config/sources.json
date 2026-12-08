@@ -58,7 +58,8 @@
       "link_pattern": "exibirArquivo\\.aspx\\?conteudo=",
       "title_strip": "\\s*[-–]\\s*Publicad[ao] em\\s+\\d{1,2}/\\d{1,2}/\\d{4}.*$",
       "description": true,
-      "fetch_page": false
+      "fetch_page": false,
+      "logo_pattern": "(logo|topo|cabecalho|banner|header|nfe)[^/]*\\.(png|jpe?g|gif|svg)"
     }
   },
   {

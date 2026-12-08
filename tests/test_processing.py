@@ -151,14 +151,15 @@ class TestOrigemBrasil(unittest.TestCase):
 
 class TestNotasTecnicasPortalNFe(unittest.TestCase):
     """Lista de Notas Técnicas do Portal da NF-e: título, ementa, data e notas distintas sem virar duplicata."""
-    HTML = """<html><body><div id="conteudo"><h2>Documentos vigentes</h2>
+    HTML = """<html><body><div id="topo" style="background: url('imagens/topo_nfe.jpg') no-repeat"></div>
+    <div id="conteudo"><h2>Documentos vigentes</h2>
     <p><a href="exibirArquivo.aspx?conteudo=AAA1=">Nota Técnica 2026.010 v.1.10 - Publicada em 07/12/2026</a><br/>
     Divulga modelo do Danfe(modelo 55) pra RTC</p>
     <p><a href="exibirArquivo.aspx?conteudo=AAA2="><span>Nota Técnica 2026.008 v1.02</span> - Publicada em 02/12/2026</a>
     <br/>Divulga a criação de campos para o valor líquido do produto</p>
     <div><a href="exibirArquivo.aspx?conteudo=AAA3=">Nota Técnica 2026.006 v1.02 - Publicada em 02/12/2026</a></div>
     <div>Divulga especificação técnica para vinculação entre NF-e e transação financeira sujeita ao split payment</div>
-    <p><a href="informe.aspx?x=1">Outro link</a></p>
+    <p><a href="informe.aspx?x=1">Outro link</a></p><img src="imagens/icone_cte.gif">
     </div></body></html>"""
 
     def _fetch(self):
@@ -186,6 +187,9 @@ class TestNotasTecnicasPortalNFe(unittest.TestCase):
         self.assertNotIn("Publicada", b.title)
         self.assertIn("split payment", c.excerpt)
         self.assertTrue(erp.analyze(a.title, a.excerpt)["erp_impact"])
+        # sem imagem própria (o link é um PDF): usa o cabeçalho do portal como logotipo
+        self.assertEqual(a.image_url, "https://www.nfe.fazenda.gov.br/portal/imagens/topo_nfe.jpg")
+        self.assertEqual(a.image_origin, "logo")
 
     def test_notas_diferentes_nao_sao_duplicatas(self):
         recent = [{"id": 1, "title_norm": norm_title("Nota Técnica 2026.006 v1.02"), "group_id": 1}]

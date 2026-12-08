@@ -110,6 +110,18 @@ def _next_run(source: dict, failures: int) -> str:
     return db.iso(db.now_utc() + timedelta(minutes=interval))
 
 
+def _backfill_logo(source: dict, items: list[RawItem]) -> None:
+    """Itens desta fonte já gravados sem imagem passam a usar o logotipo da fonte (imagem padrão)."""
+    logo = (source.get("options") or {}).get("image") or next(
+        (i.image_url for i in items if i.image_origin == "logo" and i.image_url), None)
+    if not logo:
+        return
+    with db.WRITE_LOCK, db.session() as c:
+        c.execute("""UPDATE articles SET image_url=?, image_origin='logo'
+                     WHERE source_id=? AND (coalesce(image_url,'')='' OR image_origin='logo')""",
+                  (logo, source["id"]))
+
+
 def process_source(source: dict, run_id: int, ctx: RunContext) -> tuple[str, int]:
     t0 = time.monotonic()
     started = db.iso(db.now_utc())
@@ -118,6 +130,7 @@ def process_source(source: dict, run_id: int, ctx: RunContext) -> tuple[str, int
         res: FetchResult = COLLECTORS[source["type"]](source)
         if res.status == "ok":
             new = process_items(source, res.items, ctx)
+            _backfill_logo(source, res.items)
     except Exception as ex:
         res = FetchResult("erro", error=f"{type(ex).__name__}: {ex}"[:300])
         log.debug(traceback.format_exc())
@@ -201,7 +214,7 @@ def build_and_store(source: dict, it: RawItem, info, ctx: RunContext) -> int | N
     text = excerpt
     section = ""
     if info:
-        if not image and info.image:
+        if (not image or image_origin == "logo") and info.image:
             image, image_origin = info.image, "pagina"
         if not published and info.published:
             published, precision = info.published, info.precision
@@ -218,6 +231,9 @@ def build_and_store(source: dict, it: RawItem, info, ctx: RunContext) -> int | N
         excerpt = ""
     published = sanity_check_date(published)
     opts = source.get("options") or {}
+    if not image and opts.get("image"):
+        # imagem padrão da fonte (logotipo do órgão), para publicações que não trazem imagem própria
+        image, image_origin = opts["image"], "logo"
     cutoff = db.now_utc() - timedelta(days=int(opts.get("max_age_days", _max_age(source))))
     if published and published < cutoff:
         return None
