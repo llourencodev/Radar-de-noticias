@@ -42,8 +42,11 @@ def _articles() -> list[dict]:
     out = []
     for r in rows:
         d = db._row_to_article(r)
+        logo = d.get("image_origin") == "logo"
         for k in DROP:
             d.pop(k, None)
+        if logo:  # logotipo da fonte: o site mostra inteiro, sem recortar
+            d["image_logo"] = 1
         d["excerpt"] = (d.get("excerpt") or "")[:400]
         if not d.get("brasil"):  # só as brasileiras levam a marca (deixa o JSON menor)
             d.pop("brasil", None)

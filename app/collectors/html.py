@@ -9,6 +9,8 @@ Configuração por fonte (campo "options" em sources.json):
   list_dates    false = não usar datas impressas na listagem (a data vem da página da publicação)
   title_strip   expressão regular removida do título (ex.: " - Publicada em 07/12/2026")
   description   true = o texto logo após o link (a ementa) vira resumo e complemento do título
+  logo_pattern  expressão regular para achar, na própria página, a imagem do logotipo/cabeçalho do site;
+                ela vira a imagem dos itens que não têm imagem própria (ex.: PDFs de Notas Técnicas)
 A URL pode conter {year}, substituído pelo ano corrente.
 """
 import re
@@ -97,6 +99,25 @@ def _description_after(a, rx, base) -> str:
     return clean_text(" ".join(parts))[:400]
 
 
+_CSS_URL = re.compile(r"url\(\s*['\"]?([^'\")]+)['\"]?\s*\)", re.I)
+
+
+def find_logo(soup, base: str, pattern: str) -> str | None:
+    """Primeira imagem da página (<img>, estilo inline ou <style>) cujo endereço atende a `pattern`."""
+    rx = re.compile(pattern, re.I)
+    cands = [img.get("src") or "" for img in soup.find_all("img")]
+    for el in soup.find_all(style=True):
+        cands += _CSS_URL.findall(el["style"])
+    for st in soup.find_all("style"):
+        cands += _CSS_URL.findall(st.get_text())
+    for c in cands:
+        if c and rx.search(c):
+            url = absolute(base, c.strip())
+            if url and url.startswith("https://"):
+                return url
+    return None
+
+
 def fetch(source: dict) -> FetchResult:
     opts = source.get("options") or {}
     url = (source.get("url") or "").replace("{year}", str(datetime.now().year))
@@ -158,4 +179,8 @@ def fetch(source: dict) -> FetchResult:
     items = items[-limit:][::-1] if opts.get("order") == "last" else items[:limit]
     if not items:
         return FetchResult("erro", r.status_code, error="Nenhum link encontrado: o layout da página pode ter mudado")
+    logo = find_logo(soup, str(r.url), opts["logo_pattern"]) if opts.get("logo_pattern") else None
+    for it in items:
+        if logo and not it.image_url:
+            it.image_url, it.image_origin = logo, "logo"
     return FetchResult("ok", r.status_code, items)

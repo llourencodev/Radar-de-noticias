@@ -132,6 +132,7 @@ button, input, select { font: inherit; color: inherit; }
 .card:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); }
 .thumb { position: relative; aspect-ratio: 16 / 9; background: var(--surface-2); overflow: hidden; }
 .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb img.src-logo, .list-item .mini img.src-logo { object-fit: contain; background: #fff; padding: 6px; }
 .noimg {
   position: absolute; inset: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 6px;
   padding: 14px 16px; color: var(--c); background:
