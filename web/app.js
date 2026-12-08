@@ -183,7 +183,9 @@
   function imageBlock(a, mini = false) {
     if (!a.image_url) return noImage(a, mini);
     const logo = a.image_logo || a.image_origin === "logo";  // logotipo da fonte: mostrado inteiro, sem recorte
-    return `<img src="${esc(safeUrl(a.image_url))}" alt="" loading="lazy" referrerpolicy="no-referrer" data-fallback="1"${logo ? ' class="src-logo"' : ""}>`;
+    // logotipos guardados no próprio Radar (web/logos) usam endereço relativo
+    const src = /^static\/logos\/[\w.-]+$/.test(a.image_url) ? a.image_url : safeUrl(a.image_url);
+    return `<img src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-fallback="1"${logo ? ' class="src-logo"' : ""}>`;
   }
   function badges(a, full = false) {
     const out = [];

@@ -91,6 +91,8 @@ def export(out_dir: Path) -> dict:
         # ?v=<hash do conteúdo>: quando o arquivo muda, o navegador e a Cloudflare buscam a versão nova
         # na hora, em vez de seguir com a cópia guardada em cache
         ver[f] = hashlib.sha256((config.WEB_DIR / f).read_bytes()).hexdigest()[:10]
+    if (config.WEB_DIR / "logos").is_dir():  # logotipos das fontes (imagem padrão dos cards)
+        shutil.copytree(config.WEB_DIR / "logos", out_dir / "static" / "logos")
     html = (config.WEB_DIR / "index.html").read_text(encoding="utf-8")
     html = html.replace('href="/static/styles.css"', f'href="styles.css?v={ver["styles.css"]}"')
     scripts = (f'<script src="static-api.js?v={ver["static-api.js"]}"></script>\n'

@@ -59,7 +59,7 @@
       "title_strip": "\\s*[-–]\\s*Publicad[ao] em\\s+\\d{1,2}/\\d{1,2}/\\d{4}.*$",
       "description": true,
       "fetch_page": false,
-      "image": "https://www.nfe.fazenda.gov.br/portal/imagens/cabecalho_NFe.png"
+      "image": "static/logos/nfe.png"
     }
   },
   {
