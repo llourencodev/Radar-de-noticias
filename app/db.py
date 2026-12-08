@@ -326,6 +326,24 @@ def _row_to_article(r: sqlite3.Row) -> dict:
     return d
 
 
+def _from_day(date_from: str) -> tuple[str, bool]:
+    """Dia local do início do período e se o período cobre dias inteiros (24 horas ou mais).
+
+    Itens com data sem hora ficam guardados como "2026-12-07"; comparados como texto com
+    "2026-12-07T12:00:00Z" eles ficavam de fora de "24 horas" e "Hoje". Em períodos curtos
+    (última hora) não dá para saber se entram, então ficam de fora.
+    """
+    if len(date_from) == 10:
+        return date_from, True
+    try:
+        dt = datetime.fromisoformat(date_from.replace("Z", "+00:00"))
+    except ValueError:
+        return date_from[:10], True
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(LOCAL_TZ).date().isoformat(), now_utc() - dt >= timedelta(hours=20)
+
+
 def search_articles(q: str = "", category: str | None = None, source: str | None = None,
                     date_from: str | None = None, date_to: str | None = None,
                     min_relevance: float | None = None, official: bool | None = None,
@@ -343,8 +361,14 @@ def search_articles(q: str = "", category: str | None = None, source: str | None
         where.append("(a.source_id=? OR a.outlet LIKE ?)")
         params += [source, f"%{source}%"]
     if date_from:
-        where.append("a.published_at >= ?")
-        params.append(date_from)
+        # publicações só com o dia ("2026-12-07") entram se o dia cair no período (ver _from_day)
+        day, whole_days = _from_day(date_from)
+        if whole_days:
+            where.append("(CASE WHEN length(a.published_at)=10 THEN a.published_at >= ? ELSE a.published_at >= ? END)")
+            params += [day, date_from]
+        else:
+            where.append("(length(a.published_at)>10 AND a.published_at >= ?)")
+            params.append(date_from)
     if date_to:
         where.append("a.published_at <= ?")
         params.append(date_to + "T23:59:59Z" if len(date_to) == 10 else date_to)
