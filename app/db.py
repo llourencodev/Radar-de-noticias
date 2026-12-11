@@ -172,6 +172,11 @@ def seed_config() -> None:
                  int(s.get("enabled", True)), json.dumps(s.get("options", {}), ensure_ascii=False),
                  s.get("notes")),
             )
+            if (s.get("options") or {}).get("keep_category") and s.get("category"):
+                # fonte com aba própria: notícias já coletadas dela também passam a aparecer nessa aba
+                c.execute("""INSERT OR IGNORE INTO article_categories(article_id,category,origin,confidence)
+                             SELECT id, ?, 'fonte', 1.0 FROM articles WHERE source_id=?""",
+                          (s["category"], s["id"]))
 
 
 def _fix_commit_excerpts(c: sqlite3.Connection) -> None:

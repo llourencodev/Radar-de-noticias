@@ -103,6 +103,21 @@ class RunContext:
         self.llm_used = 0
 
 
+def categories_for(source: dict, title: str, blob: str) -> list[tuple]:
+    """Categorias de um item: [(categoria, origem, confiança)], a primeira é a principal."""
+    opts = source.get("options") or {}
+    keyword_only = opts.get("filter") == "keywords"
+    if opts.get("fixed_category") and source.get("category"):
+        # fonte dedicada a um assunto (ex.: commits do ACBr): não espalha os itens pelas outras abas
+        return [(source["category"], "fonte", 1.0)]
+    cats = classify.classify(title, blob, None if keyword_only else source.get("category"),
+                             source["type"], require_title=keyword_only)
+    if opts.get("keep_category") and source.get("category") and source["category"] not in [c[0] for c in cats]:
+        # fonte com aba própria (ex.: Portal ERP): tudo aparece na aba dela e também nas abas do assunto
+        cats.append((source["category"], "fonte", 1.0))
+    return cats
+
+
 def _next_run(source: dict, failures: int) -> str:
     search = source.get("type") == "search"
     if source.get("category") == "reforma":  # IBS/CBS: coletado com mais frequência para aparecer assim que sair
@@ -251,13 +266,7 @@ def build_and_store(source: dict, it: RawItem, info, ctx: RunContext) -> int | N
     blob_cls = excerpt + " " + text[:1500]
     if source["type"] == "search" and not classify.classify(title, blob_cls, None, "rss", require_title=True):
         return None  # resultado de busca sem relação clara com nenhuma aba do Radar
-    keyword_only = opts.get("filter") == "keywords"
-    if opts.get("fixed_category") and source.get("category"):
-        # fonte dedicada a um assunto (ex.: commits do ACBr): não espalha os itens pelas outras abas
-        cats = [(source["category"], "fonte", 1.0)]
-    else:
-        cats = classify.classify(title, blob_cls, None if keyword_only else source.get("category"),
-                                 source["type"], require_title=keyword_only)
+    cats = categories_for(source, title, blob_cls)
     if not cats:
         return None  # fonte generalista e assunto fora das abas do Radar
     cat_slugs = [c[0] for c in cats]
