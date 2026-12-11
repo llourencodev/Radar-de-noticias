@@ -951,6 +951,21 @@
     "options": {}
   },
   {
+    "id": "portal-erp",
+    "name": "Portal ERP",
+    "type": "html",
+    "url": "https://portalerp.com/br/noticias",
+    "category": "tecnologia",
+    "country": "BR",
+    "official": false,
+    "priority": 2,
+    "options": {
+      "limit": 15,
+      "min_title": 20,
+      "link_pattern": "portalerp\\.com/br/noticia/[\\w\\-]+/?$"
+    }
+  },
+  {
     "id": "google-blog",
     "name": "Google – blog oficial",
     "type": "rss",

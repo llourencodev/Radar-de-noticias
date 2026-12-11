@@ -233,3 +233,44 @@ class TestLogoFonteHTML(unittest.TestCase):
         soup = BeautifulSoup("<div style=\"background:url('imagens/topo_nfe.jpg')\"></div>", "html.parser")
         self.assertEqual(html.find_logo(soup, "https://x.gov.br/portal/a.aspx", r"topo"),
                          "https://x.gov.br/portal/imagens/topo_nfe.jpg")
+
+
+class TestPortalERP(unittest.TestCase):
+    """Lista de notícias do Portal ERP (sem RSS): título do cabeçalho, data "11 de dez. de 2026" e categorias."""
+    HTML = """<html><body><nav><a href="/br/noticias">Notícias</a><a href="/br/noticias?page=2">2</a></nav><main>
+    <a href="/br/noticia/thomson-reuters-lanca-legal-tax-360-para-advogados-simularem-impactos-da-reforma-tributaria">
+      <div><img src="/img/a.jpg" alt="x"><span>Gestão Fiscal e Tributária</span></div>
+      <div><h3>Thomson Reuters apresenta Legal Tax 360 para advogados simularem impactos da reforma tributária</h3>
+      <p>Recurso analisa arquivos XML e SPED de clientes para modelar cenários de CBS e IBS até 2033</p>
+      <span>11 de dez. de 2026</span><span>5 min</span></div></a>
+    <a href="/br/noticia/claranet-lanca-no-brasil-plataforma-de-agentes-de-ia-para-operacoes-de-ti">
+      <div><span>Inteligência Artificial</span></div>
+      <div><h3>Claranet lança no Brasil plataforma de agentes de IA para operações de TI</h3>
+      <span>10 de dez. de 2026</span></div></a>
+    <a href="/mx/noticia/pagos-digitales-en-mexico">Pagos digitales en México: el mayor reto</a>
+    </main></body></html>"""
+
+    def test_lista(self):
+        import json
+        from pathlib import Path
+        from unittest import mock
+        from app import http
+        from app.collectors import html
+        src = next(s for s in json.loads(Path("config/sources.json").read_text(encoding="utf-8"))
+                   if s["id"] == "portal-erp")
+        resp = mock.Mock(status_code=200, text=self.HTML, url=src["url"])
+        with mock.patch.object(http, "get", return_value=resp), \
+                mock.patch.object(http, "allowed_by_robots", return_value=True):
+            res = html.fetch(src)
+        self.assertEqual(res.status, "ok")
+        self.assertEqual(len(res.items), 2)  # só a edição brasileira (/br/noticia/...)
+        a, b = res.items
+        self.assertTrue(a.title.startswith("Thomson Reuters apresenta Legal Tax 360"))
+        self.assertEqual((a.published.day, a.published.month, a.published.year), (11, 12, 2026))
+        self.assertEqual(b.published.day, 10)
+        self.assertEqual(classify.classify(a.title, "", src["category"], src["type"])[0][0], "reforma")
+        self.assertEqual(classify.classify(b.title, "", src["category"], src["type"])[0][0], "ia")
+
+    def test_data_abreviada(self):
+        dt, prec = parse_pt_date("11 de dez. de 2026")
+        self.assertEqual((dt.day, dt.month, dt.year, prec), (11, 12, 2026, "date"))
