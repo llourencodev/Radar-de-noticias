@@ -15,7 +15,7 @@ from datetime import timedelta
 
 from app import config, db, eventos, scheduler, static_site
 
-# fontes que vencem até 10 minutos depois desta execução já entram nela (o agendamento é de hora em hora)
+# fontes que vencem até 10 minutos depois desta execução já entram nela (o agendamento é a cada 15 minutos)
 TOLERANCIA_MIN = 10
 # não publica um site com menos notícias que isso (evita trocar o site bom por um vazio se tudo falhar)
 MINIMO_NOTICIAS = int(os.environ.get("RADAR_SITE_MIN", "1"))

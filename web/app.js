@@ -553,7 +553,7 @@
     const [sources, runs, evData] = await Promise.all([api("/api/sources"), api("/api/runs?limit=50"), loadEvents(true).catch(() => null)]);
     const typeName = { rss: "RSS", html: "Página", search: "Busca" };
     view.innerHTML = `
-      <div class="page-head"><div><h1>Fontes e coleta</h1><p>${sources.filter((s) => s.enabled).length} fontes ativas. ${STATIC ? "Coleta automática a cada hora." : `Atualização automática a cada ${S.status?.interval_min ?? 60} minutos (configurável no arquivo .env).`}</p></div></div>
+      <div class="page-head"><div><h1>Fontes e coleta</h1><p>${sources.filter((s) => s.enabled).length} fontes ativas. ${STATIC ? "Coleta automática a cada 15 minutos para a Reforma Tributária e a cada 30 para as demais fontes." : `Atualização automática a cada ${S.status?.interval_min ?? 30} minutos (configurável no arquivo .env).`}</p></div></div>
       ${STATIC ? `<div class="panel"><h3>Adicionar fonte</h3><p class="hint">Nesta versão publicada, as fontes ficam no arquivo ${S.meta.repo ? `<a href="https://github.com/${esc(S.meta.repo)}/edit/main/config/sources.json" target="_blank" rel="noopener noreferrer">config/sources.json</a>` : "config/sources.json"} do repositório no GitHub. Depois de salvar uma alteração nele, ela vale a partir da próxima coleta.</p></div>` : `<div class="panel"><h3>Adicionar fonte</h3>
         <form id="addForm" class="form-grid">
           <label>Nome<input name="name" required placeholder="Ex.: SEFAZ-MG notícias"></label>

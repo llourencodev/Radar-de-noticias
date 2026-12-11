@@ -99,7 +99,7 @@ secao "5. Serviços do Radar"
 for s in radar-contador nginx cloudflared; do
   systemctl is-active -q "$s" && ok "$s rodando" || risco "$s PARADO"
 done
-systemctl is-active -q radar-coleta.timer && ok "Coleta de hora em hora agendada" || risco "Coleta agendada DESLIGADA"
+systemctl is-active -q radar-coleta.timer && ok "Coleta a cada 15 minutos agendada" || risco "Coleta agendada DESLIGADA"
 RES="$(systemctl show radar-coleta -p Result --value 2>/dev/null)"
 [ "$RES" = success ] && ok "Última coleta terminou bem" || aviso "Última coleta: $RES (veja: journalctl -u radar-coleta -n 80)"
 systemctl is-active -q radar-backup.timer && ok "Backup diário agendado" || risco "Backup diário DESLIGADO"

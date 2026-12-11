@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Instala o Radar de Notícias num servidor Ubuntu, publicado no seu domínio pela Cloudflare.
 #
-#   sudo bash servidor/instalar.sh             tudo no servidor: site, coleta de hora em hora e contador
+#   sudo bash servidor/instalar.sh             tudo no servidor: site, coleta a cada 15 minutos e contador
 #   sudo bash servidor/instalar.sh --hibrido   site continua no GitHub Pages; aqui fica só o contador
 #
 # Também liga: atualizações automáticas de segurança, firewall (ufw, liberando o SSH) e backup diário
@@ -91,7 +91,7 @@ ok "O contador aceita visitas de: $ORIGENS"
 
 # ---------------------------------------------------------------------------------------------
 if [ "$MODO" = completo ]; then
-  passo "5/8 Radar: código, coleta de hora em hora e site"
+  passo "5/8 Radar: código, coleta a cada 15 minutos e site"
   como_radar() { (cd /opt/radar && sudo -H -u radar "$@"); }
   id radar >/dev/null 2>&1 || useradd --system --home-dir /opt/radar --shell /usr/sbin/nologin radar
   install -d -o radar -g radar -m 755 /opt/radar /var/lib/radar
@@ -124,7 +124,7 @@ CONF
 
   cat > /opt/radar/atualizar.sh <<'SCRIPT'
 #!/usr/bin/env bash
-# Roda de hora em hora (radar-coleta.timer): atualiza o código, coleta e troca o site no ar.
+# Roda a cada 15 minutos (radar-coleta.timer): atualiza o código, coleta e troca o site no ar.
 # Se algo falhar, o site anterior continua no ar.
 set -euo pipefail
 cd /opt/radar/codigo
@@ -171,10 +171,10 @@ MemoryMax=1500M
 UNIT
   cat > /etc/systemd/system/radar-coleta.timer <<'UNIT'
 [Unit]
-Description=Radar de Noticias: coleta de hora em hora
+Description=Radar de Noticias: coleta a cada 15 minutos
 
 [Timer]
-OnCalendar=*-*-* *:07:00
+OnCalendar=*-*-* *:07,22,37,52:00
 Persistent=true
 
 [Install]
@@ -223,7 +223,7 @@ HTML
   fi
   # a coleta roda em segundo plano (como serviço): se a conexão SSH cair, ela continua
   systemctl start --no-block radar-coleta
-  ok "Coleta iniciada em segundo plano (a primeira leva uns 10 a 30 minutos; depois, de hora em hora)"
+  ok "Coleta iniciada em segundo plano (a primeira leva uns 10 a 30 minutos; depois, a cada 15 minutos)"
   echo "    Para acompanhar: journalctl -fu radar-coleta"
 else
   passo "5/8 Radar: fica no GitHub Pages (modo híbrido), nada a instalar aqui"

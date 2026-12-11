@@ -40,7 +40,10 @@ PORT = _int("RADAR_PORT", 8000)
 DB_PATH = Path(os.environ.get("RADAR_DB", str(DATA_DIR / "radar.db")))
 
 # Atualização automática
-INTERVAL_MIN = _int("RADAR_INTERVAL_MIN", 60)          # intervalo padrão de cada fonte
+INTERVAL_MIN = _int("RADAR_INTERVAL_MIN", 30)          # intervalo padrão de cada fonte
+SEARCH_INTERVAL_MIN = _int("RADAR_SEARCH_INTERVAL_MIN", 60)  # buscas (Google/Bing): mais espaçadas para não serem bloqueadas
+REFORMA_INTERVAL_MIN = _int("RADAR_REFORMA_INTERVAL_MIN", 15)  # Reforma Tributária (IBS/CBS): o mais rápido possível
+REFORMA_SEARCH_INTERVAL_MIN = _int("RADAR_REFORMA_SEARCH_INTERVAL_MIN", 30)  # buscas de IBS/CBS
 AUTO_UPDATE = _bool("RADAR_AUTO_UPDATE", True)         # liga/desliga o agendador
 COLLECT_ON_START = _bool("RADAR_COLLECT_ON_START", True)
 WORKERS = _int("RADAR_WORKERS", 6)                     # fontes coletadas em paralelo

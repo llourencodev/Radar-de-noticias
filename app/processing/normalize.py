@@ -135,7 +135,7 @@ def parse_pt_date(text: str) -> tuple[datetime | None, str | None]:
         if m[4]:
             return _safe(y, mo, d, int(m[4]), int(m[5]), 0, BRT), "datetime"
         return _safe(y, mo, d, 12, 0, 0, BRT), "date"
-    m = re.search(r"\b(\d{1,2})(?:º|o)?\s+de\s+([a-z]+)\s+de\s+(\d{4})", t)
+    m = re.search(r"\b(\d{1,2})(?:º|o)?\s+de\s+([a-z]+)\.?\s+de\s+(\d{4})", t)
     if m and m[2] in PT_MONTHS:
         return _safe(int(m[3]), PT_MONTHS[m[2]], int(m[1]), 12, 0, 0, BRT), "date"
     return None, None

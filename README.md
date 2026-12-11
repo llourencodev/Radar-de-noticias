@@ -19,7 +19,10 @@ Configure no arquivo `.env`, criado na primeira execução a partir do `.env.exa
 
 | Variável | Padrão | O que faz |
 | --- | --- | --- |
-| `RADAR_INTERVAL_MIN` | 60 | Minutos entre coletas de cada fonte |
+| `RADAR_INTERVAL_MIN` | 30 | Minutos entre coletas de cada fonte |
+| `RADAR_SEARCH_INTERVAL_MIN` | 60 | Minutos entre coletas das fontes de busca (Google/Bing) |
+| `RADAR_REFORMA_INTERVAL_MIN` | 15 | Minutos entre coletas das fontes de Reforma Tributária (IBS/CBS) |
+| `RADAR_REFORMA_SEARCH_INTERVAL_MIN` | 30 | Minutos entre coletas das buscas de Reforma Tributária |
 | `RADAR_AUTO_UPDATE` | true | `false` desliga a coleta automática (fica só o botão Atualizar) |
 | `RADAR_COLLECT_ON_START` | true | Coleta ao abrir o programa |
 | `RADAR_MAX_AGE_DAYS` | 30 | Notícias mais antigas não entram como novidade |
@@ -94,7 +97,7 @@ atualizações automáticas e backup diário: `sudo bash servidor/instalar.sh`. 
 
 O Radar também roda sem o seu PC ligado, de graça, no GitHub:
 
-- O **GitHub Actions** executa `gerar_site.py` a cada hora: coleta as fontes vencidas, processa as notícias e gera um site estático na pasta `site/`.
+- O **GitHub Actions** executa `gerar_site.py` a cada 15 minutos (Reforma Tributária a cada 15, demais fontes a cada 30, buscas a cada 60): coleta as fontes vencidas, processa as notícias e gera um site estático na pasta `site/`.
 - O site é publicado no **GitHub Pages** com a mesma interface. Busca, filtros, painel e detalhes funcionam no navegador, a partir de `data/radar.json`.
 - O banco SQLite fica guardado no cache do Actions entre uma execução e outra (duplicidade, histórico e ETags continuam funcionando).
 - Para coletar na hora: aba **Actions** › **Coletar notícias e publicar o site** › **Run workflow**. O botão **Atualizar** do site só busca a publicação mais recente.
