@@ -955,14 +955,15 @@
     "name": "Portal ERP",
     "type": "html",
     "url": "https://portalerp.com/br/noticias",
-    "category": "tecnologia",
+    "category": "portalerp",
     "country": "BR",
     "official": false,
     "priority": 2,
     "options": {
       "limit": 15,
       "min_title": 20,
-      "link_pattern": "portalerp\\.com/br/noticia/[\\w\\-]+/?$"
+      "link_pattern": "portalerp\\.com/br/noticia/[\\w\\-]+/?$",
+      "keep_category": true
     }
   },
   {

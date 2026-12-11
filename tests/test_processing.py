@@ -268,8 +268,17 @@ class TestPortalERP(unittest.TestCase):
         self.assertTrue(a.title.startswith("Thomson Reuters apresenta Legal Tax 360"))
         self.assertEqual((a.published.day, a.published.month, a.published.year), (11, 12, 2026))
         self.assertEqual(b.published.day, 10)
-        self.assertEqual(classify.classify(a.title, "", src["category"], src["type"])[0][0], "reforma")
-        self.assertEqual(classify.classify(b.title, "", src["category"], src["type"])[0][0], "ia")
+        from app import scheduler
+        # aba própria "Portal ERP" e, quando o assunto é claro, também a aba do assunto (que fica como principal)
+        cats_a = [c[0] for c in scheduler.categories_for(src, a.title, "")]
+        self.assertEqual(cats_a[0], "reforma")
+        self.assertIn("portalerp", cats_a)
+        cats_b = [c[0] for c in scheduler.categories_for(src, b.title, "")]
+        self.assertEqual(cats_b[0], "ia")
+        self.assertIn("portalerp", cats_b)
+        # sem assunto claro: só a aba do Portal ERP
+        self.assertEqual([c[0] for c in scheduler.categories_for(src, "TOTVS passa por reestruturação interna", "")],
+                         ["portalerp"])
 
     def test_data_abreviada(self):
         dt, prec = parse_pt_date("11 de dez. de 2026")
