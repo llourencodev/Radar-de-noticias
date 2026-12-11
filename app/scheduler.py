@@ -104,7 +104,12 @@ class RunContext:
 
 
 def _next_run(source: dict, failures: int) -> str:
-    interval = source.get("interval_min") or config.INTERVAL_MIN
+    search = source.get("type") == "search"
+    if source.get("category") == "reforma":  # IBS/CBS: coletado com mais frequência para aparecer assim que sair
+        default = config.REFORMA_SEARCH_INTERVAL_MIN if search else config.REFORMA_INTERVAL_MIN
+    else:
+        default = config.SEARCH_INTERVAL_MIN if search else config.INTERVAL_MIN
+    interval = source.get("interval_min") or default
     if failures >= 3:
         interval = min(interval * 2 ** (failures - 2), 24 * 60)
     return db.iso(db.now_utc() + timedelta(minutes=interval))

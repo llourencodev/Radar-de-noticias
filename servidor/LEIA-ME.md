@@ -2,7 +2,7 @@
 
 Um comando instala tudo no servidor e publica o Radar no seu domínio pela Cloudflare:
 
-- **Site** em `https://radar.datavexsolucoes.com.br`, com coleta de hora em hora (minuto 7).
+- **Site** em `https://radar.datavexsolucoes.com.br`, com coleta a cada 15 minutos (Reforma Tributária a cada 15, demais fontes a cada 30).
 - **Contador de acessos** em `https://contador.datavexsolucoes.com.br`.
 - **Atualizações automáticas** de segurança do Ubuntu (e do cloudflared), com reinício às 4h só quando precisar.
 - **Firewall** (ufw): só o SSH entra. O site chega pelo túnel da Cloudflare, **sem abrir porta no roteador**.

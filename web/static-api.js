@@ -216,7 +216,7 @@
       const changed = await checkNew().catch(() => false);
       return { started: false, reloaded: changed, message: changed
         ? "Notícias atualizadas com a coleta mais recente."
-        : `Você já está vendo a coleta mais recente (${new Date(D.generated).toLocaleString("pt-BR")}). A coleta roda sozinha a cada hora.` };
+        : `Você já está vendo a coleta mais recente (${new Date(D.generated).toLocaleString("pt-BR")}). A coleta roda sozinha a cada 15 minutos (Reforma Tributária a cada 15, demais fontes a cada 30).` };
     }
     if (method !== "GET") throw new Error("Na versão publicada, as fontes são alteradas no arquivo config/sources.json do GitHub.");
     if (route === "meta") return { ...D.meta };

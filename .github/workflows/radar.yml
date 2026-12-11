@@ -2,7 +2,7 @@ name: Coletar notícias e publicar o site
 
 on:
   schedule:
-    - cron: "7 * * * *"        # a cada hora (minuto 7, horário UTC)
+    - cron: "7,22,37,52 * * * *"  # a cada 15 minutos; cada fonte só é coletada quando vence (ver app/config.py)
   workflow_dispatch: {}         # botão "Run workflow" na aba Actions
   push:
     branches: [main]

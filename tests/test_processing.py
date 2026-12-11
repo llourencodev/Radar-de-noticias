@@ -274,3 +274,21 @@ class TestPortalERP(unittest.TestCase):
     def test_data_abreviada(self):
         dt, prec = parse_pt_date("11 de dez. de 2026")
         self.assertEqual((dt.day, dt.month, dt.year, prec), (11, 12, 2026, "date"))
+
+
+class TestIntervaloColeta(unittest.TestCase):
+    """Fontes comuns a cada 30 min, Reforma Tributária a cada 15; buscas mais espaçadas para não serem bloqueadas."""
+
+    def test_intervalos(self):
+        from datetime import datetime
+        from app import config, scheduler
+        self.assertEqual(config.INTERVAL_MIN, 30)
+
+        def minutos(src):
+            return round((datetime.fromisoformat(scheduler._next_run(src, 0).replace("Z", "+00:00"))
+                          - datetime.now(timezone.utc)).total_seconds() / 60)
+        self.assertEqual(minutos({"type": "html"}), 30)
+        self.assertEqual(minutos({"type": "search"}), config.SEARCH_INTERVAL_MIN)
+        self.assertEqual(minutos({"type": "rss", "interval_min": 15}), 15)
+        self.assertEqual(minutos({"type": "rss", "category": "reforma"}), 15)
+        self.assertEqual(minutos({"type": "search", "category": "reforma"}), 30)
