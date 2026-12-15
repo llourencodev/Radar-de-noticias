@@ -8,7 +8,8 @@ import json
 import os
 import re
 import shutil
-from datetime import timedelta
+from datetime import datetime, timedelta
+from functools import cmp_to_key
 from pathlib import Path
 
 from . import config, db, eventos
@@ -19,6 +20,7 @@ from .processing.normalize import STOPWORDS
 SITE_DAYS = int(os.environ.get("RADAR_SITE_DAYS", "90"))        # janela de notícias publicadas no site
 SITE_MAX_ITEMS = int(os.environ.get("RADAR_SITE_MAX", "4000"))  # limite de notícias (sem contar duplicadas); ~2 KB cada no JSON
 KEEP_DAYS = int(os.environ.get("RADAR_KEEP_DAYS", "200"))       # notícias mais antigas saem do banco
+INICIO_PER_LIST = 30  # quantas notícias cada lista mostra de cara (mesmo "limit" das listas em web/app.js)
 
 # o site só carrega os próprios arquivos; imagens das notícias podem vir de qualquer site https
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
@@ -114,7 +116,8 @@ def export(out_dir: Path) -> dict:
     (out_dir / ".nojekyll").write_text("", encoding="utf-8")
 
     sources = db.list_sources()
-    generated = db.iso(db.now_utc())
+    now = db.now_utc()
+    generated = db.iso(now)
     status = _status(sources)
     meta = {
         "categories": db.categories(),
@@ -132,6 +135,10 @@ def export(out_dir: Path) -> dict:
     articles = _articles()
     _write(out_dir / "data" / "radar.json",
            {"generated_at": generated, "meta": meta, "status": status, "articles": articles})
+    # versão leve para abrir o site na hora; o radar.json completo carrega em segundo plano
+    first, counts = _inicio(articles, now)
+    _write(out_dir / "data" / "inicio.json",
+           {"generated_at": generated, "meta": meta, "status": status, "counts": counts, "articles": first})
 
     public_sources = [{k: v for k, v in s.items() if k not in ("etag", "last_modified")} for s in sources]
     runs = db.runs(50)
@@ -142,6 +149,56 @@ def export(out_dir: Path) -> dict:
     _write(out_dir / "data" / "eventos.json", ev)
     _write(out_dir / "data" / "status.json", {"generated_at": generated})
     return {"articles": len(articles), "events": len(ev["events"]), "generated_at": generated}
+
+
+def _pub_desc(a: dict, b: dict) -> int:
+    """Mesma ordem de pubDesc em web/static-api.js: sem data por último, depois mais recente e maior id."""
+    pa, pb = a.get("published_at") or "", b.get("published_at") or ""
+    if bool(pa) != bool(pb):
+        return -1 if pa else 1
+    if pa != pb:
+        return -1 if pa > pb else 1
+    return b["id"] - a["id"]
+
+
+def _inicio(articles: list[dict], generated: datetime) -> tuple[list[dict], dict]:
+    """Escolhe as notícias que o painel e a primeira página de cada lista mostram (com as duplicadas dos
+    mesmos grupos, para "Mesma notícia e atualizações") e os totais que o painel e as listas exibem.
+
+    Para cada combinação de categoria x Portal ERP x Notícias Brasil entram as INICIO_PER_LIST mais recentes:
+    assim a primeira página de qualquer lista sem busca sai igual à do arquivo completo."""
+    order = cmp_to_key(_pub_desc)
+    main = sorted((a for a in articles if not a.get("is_duplicate")), key=order)
+    cats = ["todas"] + sorted({c for a in main for c in a.get("categories") or []})
+    keep: set[int] = set()
+    totals: dict[str, int] = {}
+    for cat in cats:
+        for erp in (0, 1):
+            for br in (0, 1):
+                pool = [a for a in main if (cat == "todas" or cat in (a.get("categories") or []))
+                        and (not erp or a.get("erp_impact")) and (not br or a.get("brasil"))]
+                totals[f"{cat}|{erp}|{br}"] = len(pool)
+                keep.update(a["id"] for a in pool[:INICIO_PER_LIST])
+    # painel: mais relevantes dos últimos 3 dias e oficiais dos últimos 7 (com folga)
+    def since(days: int) -> str:
+        return db.iso(generated - timedelta(days=days))
+    recent3 = [a for a in main if (a.get("published_at") or "") >= since(3)]
+    keep.update(a["id"] for a in sorted(recent3, key=lambda a: -(a.get("relevance") or 0))[:INICIO_PER_LIST])
+    official7 = [a for a in main if a.get("official") and (a.get("published_at") or "") >= since(7)[:10]]
+    keep.update(a["id"] for a in official7[:INICIO_PER_LIST])
+    groups = {a["group_id"] for a in articles if a["id"] in keep and a.get("group_id")}
+    first = [a for a in articles if a["id"] in keep or (a.get("group_id") and a["group_id"] in groups)]
+    day2 = since(2)[:10]
+    counts = {
+        "per_list": INICIO_PER_LIST,
+        "totals": totals,
+        "by_category": {c: totals[f"{c}|0|0"] for c in cats if c != "todas"},
+        "erp_total": totals["todas|1|0"],
+        # para o painel contar "publicadas hoje" no fuso de quem abre o site
+        "recent_pub": [a["published_at"] for a in main
+                       if a.get("date_confirmed") and (a.get("published_at") or "")[:10] >= day2],
+    }
+    return first, counts
 
 
 def _contador_url() -> str:

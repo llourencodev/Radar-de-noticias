@@ -301,3 +301,42 @@ class TestIntervaloColeta(unittest.TestCase):
         self.assertEqual(minutos({"type": "rss", "interval_min": 15}), 15)
         self.assertEqual(minutos({"type": "rss", "category": "reforma"}), 15)
         self.assertEqual(minutos({"type": "search", "category": "reforma"}), 30)
+
+
+class TestSiteLeve(unittest.TestCase):
+    """data/inicio.json: a primeira página de cada lista sai igual à do arquivo completo."""
+
+    def test_primeira_pagina_e_totais(self):
+        import random
+        from datetime import timedelta
+        from app import static_site
+        rnd = random.Random(7)
+        agora = datetime(2026, 12, 15, 12, tzinfo=timezone.utc)
+        cats = ["fiscal", "reforma", "ia", "acbr"]
+        arts = []
+        for i in range(1, 801):
+            pub = agora - timedelta(minutes=rnd.randint(0, 60 * 24 * 60))
+            a = {"id": i, "group_id": i if i % 7 else i - 1, "is_duplicate": int(i % 7 == 0),
+                 "categories": rnd.sample(cats, rnd.choice([1, 2])), "relevance": rnd.random() * 50,
+                 "official": int(rnd.random() < .1), "date_confirmed": 1,
+                 "published_at": None if i % 31 == 0 else pub.strftime("%Y-%m-%dT%H:%M:%SZ")}
+            if rnd.random() < .3:
+                a["brasil"] = 1
+            if rnd.random() < .1:
+                a["erp_impact"] = 1
+            arts.append(a)
+        first, counts = static_site._inicio(arts, agora)
+        ids = {a["id"] for a in first}
+        principais = sorted((a for a in arts if not a["is_duplicate"]), key=static_site.cmp_to_key(static_site._pub_desc))
+        self.assertLess(len(first), len(arts))
+        for cat in ["todas"] + cats:
+            for erp_ in (0, 1):
+                for br in (0, 1):
+                    pool = [a for a in principais if (cat == "todas" or cat in a["categories"])
+                            and (not erp_ or a.get("erp_impact")) and (not br or a.get("brasil"))]
+                    self.assertEqual(counts["totals"][f"{cat}|{erp_}|{br}"], len(pool))
+                    self.assertTrue({a["id"] for a in pool[:30]} <= ids, (cat, erp_, br))
+        # duplicadas dos grupos mostrados vêm junto ("Mesma notícia e atualizações")
+        grupos = {a["group_id"] for a in first}
+        self.assertTrue(all(a["id"] in ids for a in arts if a["group_id"] in grupos))
+        self.assertEqual(counts["by_category"]["ia"], counts["totals"]["ia|0|0"])

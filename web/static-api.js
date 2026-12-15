@@ -3,19 +3,23 @@
    gerado a cada coleta pelo GitHub Actions. Busca, filtros e painel funcionam sem servidor. */
 (() => {
   "use strict";
-  const D = { loaded: null, generated: null, meta: null, status: null, all: [], byId: new Map(), list: [], df: new Map(), fontes: null };
+  const D = { loaded: null, full: null, partial: false, counts: null, generated: null, meta: null, status: null,
+    all: [], byId: new Map(), list: [], df: new Map(), indexed: false, fontes: null };
 
   // ------------------------------------------------------------ carga dos dados
+  // Abre com data/inicio.json (painel e primeira página de cada lista, poucos KB) e baixa o
+  // data/radar.json completo em segundo plano; busca, "carregar mais" e filtros esperam o completo.
   async function getJSON(path) {
     const r = await fetch(`${path}?t=${Date.now()}`, { cache: "no-store" });
     if (!r.ok) throw new Error(`Não foi possível ler ${path} (erro ${r.status})`);
     return r.json();
   }
-  async function load() {
-    const data = await getJSON("data/radar.json");
+  function setData(data, partial) {
     D.generated = data.generated_at;
     D.meta = data.meta;
     D.status = data.status;
+    D.counts = partial ? data.counts : null;
+    D.partial = partial;
     D.all = data.articles;
     D.byId = new Map(D.all.map((a) => [a.id, a]));
     D.list = D.all.filter((a) => !a.is_duplicate);
@@ -23,9 +27,30 @@
     D.events = null;
     D.stop = new Set(D.meta.stopwords || []);
     D.topics = new Set(D.meta.topic_terms || []);
-    indexAll();
+    D.df = new Map();
+    D.indexed = false;
+  }
+  // ?v=<coleta>: o navegador guarda o arquivo e, na volta ao site, só confirma com o servidor que não mudou
+  function loadFull(gen) {
+    const p = fetch(`data/radar.json?v=${encodeURIComponent(gen)}`, { cache: "no-cache" })
+      .then((r) => { if (!r.ok) throw new Error(`Não foi possível ler data/radar.json (erro ${r.status})`); return r.json(); })
+      .then((data) => { if (D.full === p) setData(data, false); });
+    D.full = p;
+    p.catch(() => { if (D.full === p) D.full = null; });
+    return p;
+  }
+  async function load() {
+    let first = null;
+    try { first = await getJSON("data/inicio.json"); } catch (e) { first = null; }
+    if (first && first.counts) { setData(first, true); loadFull(first.generated_at); return; }
+    D.full = null;
+    setData(await getJSON("data/radar.json"), false);
   }
   const ready = () => (D.loaded ||= load().catch((e) => { D.loaded = null; throw e; }));
+  async function complete() {
+    await ready();
+    while (D.partial) await (D.full || loadFull(D.generated));
+  }
 
   // ------------------------------------------------------------ busca (equivalente ao FTS5 do servidor)
   const strip = (s) => String(s || "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "");
@@ -34,13 +59,14 @@
   let AVG = {};
 
   function indexAll() {
+    if (D.indexed) return;
+    D.indexed = true;
     const tot = {};
     D.all.forEach((a) => {
       a._t = {};
       FIELDS.forEach(([f]) => { a._t[f] = tokens(a[f]); tot[f] = (tot[f] || 0) + a._t[f].length; });
     });
     FIELDS.forEach(([f]) => { AVG[f] = (tot[f] || 0) / Math.max(1, D.all.length) || 1; });
-    D.df = new Map();
   }
 
   // mesmas regras de app/processing/normalize.py (_fts_term)
@@ -145,6 +171,7 @@
     const sort = p.sort || "auto";
     let items;
     if (q) {
+      indexAll();
       const terms = ftsTerms(q);
       const m = terms.length ? bestMatch(pool, terms) : null;
       if (!m) return { total: 0, items: [] };
@@ -157,7 +184,21 @@
       items = [...pool].sort((a, b) => b.relevance - a.relevance || (b.published_at || "").localeCompare(a.published_at || ""));
     } else items = [...pool].sort(pubDesc);
     const off = Number(p.offset || 0), lim = Math.min(Number(p.limit || 30), 100);
-    return { total: items.length, items: items.slice(off, off + lim).map(clean) };
+    const total = D.partial && !p._dash ? D.counts.totals[partialKey(p)] : items.length;
+    return { total, items: items.slice(off, off + lim).map(clean) };
+  }
+
+  // a versão leve (inicio.json) responde sozinha à primeira página de uma lista sem busca nem filtros extras
+  const yes = (v) => v === true || v === "true" || v === "1";
+  const partialKey = (p) => `${p.category || "todas"}|${yes(p.erp) ? 1 : 0}|${yes(p.brasil) ? 1 : 0}`;
+  function partialOk(p) {
+    if ((p.q || "").trim() || Number(p.offset || 0) > 0 || Number(p.limit || 30) > D.counts.per_list) return false;
+    if (p.sort && !["auto", "recent"].includes(p.sort)) return false;
+    if (["include_duplicates", "cats", "source", "from", "to", "min_relevance", "official", "doc_type", "legal_stage", "erp_doc"]
+      .some((k) => p[k] != null && p[k] !== "")) return false;
+    if (p.erp != null && p.erp !== "" && !yes(p.erp)) return false;
+    if (p.brasil != null && p.brasil !== "" && !yes(p.brasil)) return false;
+    return D.counts.totals[partialKey(p)] != null;
   }
 
   function dashboard() {
@@ -166,28 +207,40 @@
     const pad = (n) => String(n).padStart(2, "0");
     const todayDate = `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}`;
     const startIso = start.toISOString().replace(/\.\d+Z$/, "Z");
-    const byCat = {};
-    D.list.forEach((a) => a.categories.forEach((c) => { byCat[c] = (byCat[c] || 0) + 1; }));
     const ago = (d) => new Date(now.getTime() - d * 86400000).toISOString().replace(/\.\d+Z$/, "Z");
+    const isToday = (pub) => pub >= startIso || pub === todayDate;
+    let byCat = {}, total, today, erpTotal;
+    if (D.partial) {  // totais calculados na geração do site (a versão leve não tem todas as notícias)
+      byCat = { ...D.counts.by_category };
+      total = D.counts.totals["todas|0|0"];
+      today = D.counts.recent_pub.filter(isToday).length;
+      erpTotal = D.counts.erp_total;
+    } else {
+      D.list.forEach((a) => a.categories.forEach((c) => { byCat[c] = (byCat[c] || 0) + 1; }));
+      total = D.list.length;
+      today = D.list.filter((a) => a.date_confirmed && a.published_at && isToday(a.published_at)).length;
+      erpTotal = D.list.filter((a) => a.erp_impact).length;
+    }
     return {
-      total: D.list.length,
-      today: D.list.filter((a) => a.date_confirmed && a.published_at && (a.published_at >= startIso || a.published_at === todayDate)).length,
+      total,
+      today,
       by_category: byCat,
       sources_total: D.meta.sources_total,
       sources_failing: D.meta.sources_failing,
-      top: search({ from: ago(3), sort: "relevance", limit: 6 }).items,
-      official: search({ official: true, from: ago(7), sort: "recent", limit: 6 }).items,
-      erp: search({ erp: true, sort: "recent", limit: 6 }).items,
-      erp_total: D.list.filter((a) => a.erp_impact).length,
-      fiscal: search({ cats: ["fiscal", "reforma"], limit: 6 }).items,
-      ia: search({ category: "ia", limit: 6 }).items,
-      programacao: search({ category: "programacao", limit: 6 }).items,
+      top: search({ from: ago(3), sort: "relevance", limit: 6, _dash: 1 }).items,
+      official: search({ official: true, from: ago(7), sort: "recent", limit: 6, _dash: 1 }).items,
+      erp: search({ erp: true, sort: "recent", limit: 6, _dash: 1 }).items,
+      erp_total: erpTotal,
+      fiscal: search({ cats: ["fiscal", "reforma"], limit: 6, _dash: 1 }).items,
+      ia: search({ category: "ia", limit: 6, _dash: 1 }).items,
+      programacao: search({ category: "programacao", limit: 6, _dash: 1 }).items,
       status: status(),
     };
   }
   const status = () => ({ ...D.status, static: true, generated_at: D.generated });
 
-  function article(id) {
+  async function article(id) {
+    if (D.partial && !D.byId.has(Number(id))) await complete();
     const a = D.byId.get(Number(id));
     if (!a) throw new Error("Notícia não encontrada");
     const related = a.group_id ? D.all.filter((x) => x.group_id === a.group_id && x.id !== a.id).sort(pubDesc)
@@ -224,6 +277,7 @@
     if (route === "dashboard") return dashboard();
     if (route === "articles") {
       if (p.from && /^\d{4}-\d{2}-\d{2}T/.test(p.from)) p.from = p.from.replace(/\.\d+Z$/, "Z");
+      if (D.partial && !partialOk(p)) await complete();
       return search(p);
     }
     let m = route.match(/^articles\/(\d+)$/);

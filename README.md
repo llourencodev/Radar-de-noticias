@@ -98,7 +98,7 @@ atualizações automáticas e backup diário: `sudo bash servidor/instalar.sh`. 
 O Radar também roda sem o seu PC ligado, de graça, no GitHub:
 
 - O **GitHub Actions** executa `gerar_site.py` a cada 15 minutos (Reforma Tributária a cada 15, demais fontes a cada 30, buscas a cada 60): coleta as fontes vencidas, processa as notícias e gera um site estático na pasta `site/`.
-- O site é publicado no **GitHub Pages** com a mesma interface. Busca, filtros, painel e detalhes funcionam no navegador, a partir de `data/radar.json`.
+- O site é publicado no **GitHub Pages** com a mesma interface. Busca, filtros, painel e detalhes funcionam no navegador, a partir de `data/radar.json`. Para abrir rápido, o site lê antes `data/inicio.json` (painel e primeira página de cada aba, poucas centenas de notícias) e baixa o `radar.json` completo em segundo plano; busca e "carregar mais" usam o completo.
 - O banco SQLite fica guardado no cache do Actions entre uma execução e outra (duplicidade, histórico e ETags continuam funcionando).
 - Para coletar na hora: aba **Actions** › **Coletar notícias e publicar o site** › **Run workflow**. O botão **Atualizar** do site só busca a publicação mais recente.
 - Para adicionar ou desativar fontes, edite `config/sources.json` no GitHub; o site é refeito sozinho em alguns minutos.
